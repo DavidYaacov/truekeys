@@ -224,6 +224,9 @@ pub struct Config {
     /// Actions whose analog value the meter scales whatever presses them (native keys too).
     /// `*level` targets use the meter as their value already.
     pub pressure_actions: Vec<String>,
+    /// Optional Wooting SDK input. Only listed native action values follow key travel.
+    pub wooting: bool,
+    pub wooting_actions: Vec<String>,
     /// The world map: W A S D pan speed (screen pixels per second).
     pub map_pan_speed: f32,
     /// The world map's cursor: screen pixels per mouse count (at 1920 x 1080).
@@ -263,7 +266,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { sections: Vec::new(), aim_key: None, tap_ms: 120, hold_ms: 220, wheel_ms: 120, wheel_gap_ms: 130, host_pad: HostPad::Auto, log: false, log_reads: false, pressure_key: Some(0xA4), pressure_counts: 500.0, pressure_note: true, vodka: false, pressure_actions: Vec::new(), map_pan_speed: 600.0, map_cursor_speed: 1.0, map_click_slop: 30, write_watch: false, map_drag_invert: false, map_wheel_invert: false, write_actions: Vec::new(), snap_action: None, caller_action: None, watch_action: None, scan_action: None, rebind: Vec::new(), memscan_action: None, rebind_copy: Vec::new(), native_actions: Vec::new(), keybind: Vec::new(), kinds: Vec::new(), mouse: Mouse::default() }
+        Config { sections: Vec::new(), aim_key: None, tap_ms: 120, hold_ms: 220, wheel_ms: 120, wheel_gap_ms: 130, host_pad: HostPad::Auto, log: false, log_reads: false, pressure_key: Some(0xA4), pressure_counts: 500.0, pressure_note: true, vodka: false, pressure_actions: Vec::new(), wooting: false, wooting_actions: Vec::new(), map_pan_speed: 600.0, map_cursor_speed: 1.0, map_click_slop: 30, write_watch: false, map_drag_invert: false, map_wheel_invert: false, write_actions: Vec::new(), snap_action: None, caller_action: None, watch_action: None, scan_action: None, rebind: Vec::new(), memscan_action: None, rebind_copy: Vec::new(), native_actions: Vec::new(), keybind: Vec::new(), kinds: Vec::new(), mouse: Mouse::default() }
     }
 }
 
@@ -659,6 +662,20 @@ impl Config {
     fn option(&mut self, key: &str, value: &str) -> Result<(), String> {
         let ms = || value.parse::<u64>().map_err(|_| alloc::format!("{key}: expected milliseconds"));
         match key {
+            "wooting" => {
+                self.wooting = match value.to_ascii_lowercase().as_str() {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err(alloc::format!("wooting: expected on or off, not {value}")),
+                }
+            }
+            "wooting_actions" => {
+                self.wooting_actions = value
+                    .split(|c: char| c.is_whitespace() || c == ',')
+                    .filter(|w| !w.is_empty())
+                    .map(canonical_action)
+                    .collect();
+            }
             "aim_key" if value.is_empty() => self.aim_key = None,
             "aim_key" => self.aim_key = Some(key_code(value).ok_or_else(|| alloc::format!("unknown key {value}"))?),
             "tap_ms" => self.tap_ms = ms()?,
@@ -961,6 +978,34 @@ impl Config {
         })
     }
 
+    /// The configured key carries at least one selected analog action in any context.
+    pub fn wooting_key(&self, key: u16) -> bool {
+        self.sections.iter().any(|s| s.binds.iter().any(|(code, targets)| {
+            *code == key && targets.iter().any(|t| match &t.what {
+                What::Action(name, ..) => self.wooting_actions.iter().any(|a| a == name),
+                _ => false,
+            })
+        }))
+    }
+
+    /// Native bindings read by the game itself need scaling in the action-read hook.
+    pub fn wooting_native(&self) -> Vec<(&str, u16)> {
+        if !self.wooting { return Vec::new(); }
+        self.keybind.iter()
+            .filter(|(action, _)| self.wooting_actions.iter().any(|a| a == action))
+            .map(|(action, key)| (action.as_str(), *key))
+            .collect()
+    }
+
+    /// One action contribution from one physical key. Missing SDK readings stay digital.
+    pub fn wooting_level(&self, action: &str, key: u16) -> f32 {
+        if self.wooting && self.wooting_actions.iter().any(|a| a == action) {
+            truekeys_host::wooting::travel(key).unwrap_or(1.0)
+        } else {
+            1.0
+        }
+    }
+
     /// What `key` does with the sections in `chain` (None: no section names it).
     pub fn lookup<'a>(&'a self, chain: &[usize], key: u16) -> Option<&'a [Target]> {
         for &i in chain {
@@ -1118,6 +1163,19 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wooting_actions_follow_remapped_keys_without_aliases() {
+        let (c, notes) = Config::parse("[options]\nwooting = on\nwooting_actions = MOVE_UD MOVE_LR VEH_BRAKE\n[foot]\nZ = MOVE_UD*-1\nQ = MOVE_LR*-1\n[native]\nS = VEH_BRAKE\n");
+        assert!(notes.is_empty(), "{notes:?}");
+        assert!(c.wooting_key(key_code("Z").unwrap()));
+        assert!(c.wooting_key(key_code("Q").unwrap()));
+        assert!(!c.wooting_key(key_code("W").unwrap()));
+        assert_eq!(c.wooting_native(), [("VEH_BRAKE", key_code("S").unwrap())]);
+        assert_eq!(c.wooting_level("JUMP", key_code("Z").unwrap()), 1.0);
+        let (off, _) = Config::parse("[options]\nwooting = off\nwooting_actions = MOVE_UD\n");
+        assert!(off.wooting_native().is_empty());
+    }
 
     const SAMPLE: &str = r#"
 [options]

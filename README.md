@@ -18,7 +18,9 @@ Native keyboard & mouse controls for one console build of a game that PC hosts c
 > **Wooting development branch:** `feature/wooting-analog-support` identifies this
 > fork as `0.6.2-wooting.1`, based on upstream 0.6.2. Analog key travel support is
 > in development; this version label does not mean that analog controls are ready
-> for in-game use.
+> for in-game use. The optional `wooting = on` setting reads Wooting key travel through
+> `wooting_analog_sdk_dist.dll` beside the game; without that DLL or a device,
+> ordinary digital keys remain in use. Physical in-game validation is pending.
 
 ## Install
 

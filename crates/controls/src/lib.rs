@@ -19,6 +19,7 @@ extern crate alloc;
 extern crate truekeys_host as host;
 
 mod camera;
+mod analog;
 #[cfg_attr(test, allow(dead_code))]
 mod config;
 #[cfg(not(test))]
@@ -485,6 +486,9 @@ mod game {
         cable_watch_ms: u64,
         /// When the pressure actions' states were last looked up.
         pressure_states_ms: u64,
+        wooting_native: Vec<(usize, Vec<u16>)>,
+        wooting_native_ms: u64,
+        wooting_reported: bool,
         /// The meter on the game's own UI (ui.rs).
         meter_ui: crate::ui::Meter,
         /// `log_reads`: the actions read lately (by id), when they were last compared.
@@ -518,6 +522,7 @@ mod game {
         status_at: u64,
         cfg_check_at: u64,
         keys: Vec<u16>,
+        wooting_keys: Vec<u16>,
         map_pan_keys: [Option<u16>; 4],
         /// The shop's previous-tab key and the ATM amount keys (Config::shop_prev_tab_key,
         /// Config::atm_amount_keys).
@@ -902,6 +907,7 @@ mod game {
             self.status = status_text(self.status_loads, &notes);
             self.write_status();
             self.keys = cfg.keys();
+            self.wooting_keys = self.keys.iter().copied().filter(|&key| cfg.wooting_key(key)).collect();
             self.tap_hold.clear();
             self.map_pan_keys = cfg.map_pan_keys();
             self.shop_prev_key = cfg.shop_prev_tab_key();
@@ -1868,6 +1874,13 @@ mod game {
         }
         // Clicks shorter than the time between two steps: down for this step all the same.
         let presses = host::os::take_presses();
+        if k.cfg.wooting {
+            let ready = host::wooting::initialise();
+            if !k.wooting_reported {
+                k.wooting_reported = true;
+                k.log.line(if ready { "WOOTING SDK ready (VirtualKey mode)" } else { "WOOTING SDK unavailable; digital keys remain active" });
+            }
+        }
         let mut held: Vec<u16> = Vec::new();
         for &code in &k.keys {
             let down = match code {
@@ -1885,7 +1898,8 @@ mod game {
                 c @ (0x60..=0x69 | 0x6E) if focus.is_some() && crate::numpad_twin(c).is_some_and(|t| host::os::async_key_down(i32::from(t))) => {
                     table.0[usize::from(c)] & KEY_DOWN != 0 && host::os::async_key_down(i32::from(c))
                 }
-                c => table.0[usize::from(c)] & KEY_DOWN != 0,
+                c => table.0[usize::from(c)] & KEY_DOWN != 0
+                    || (k.cfg.wooting && k.wooting_keys.contains(&c) && host::wooting::travel(c).is_some_and(|v| v > 0.0)),
             };
             if down {
                 held.push(code);
@@ -2579,8 +2593,8 @@ mod game {
                     (from, to) => (now + u64::from(from), now + u64::from(to)),
                 };
                 match (&t.what, t.tap) {
-                    (What::Action(_, Some(id), v), false) => {
-                        *values.entry(*id).or_insert(0.0) += level(*v);
+                    (What::Action(name, Some(id), v), false) => {
+                        *values.entry(*id).or_insert(0.0) += level(*v) * k.cfg.wooting_level(name, code);
                     }
                     (What::Action(_, Some(id), v), true) if pressed => k.taps.push((*id, level(*v), on, off)),
                     (What::Level(d), _) if pressed => level_step += *d,
@@ -2786,6 +2800,25 @@ mod game {
         let [left, right] = split.unwrap_or([k.throttle; 2]);
         // A controller's triggers have their own pressure.
         hooks::set_pressure(if pad_mode { [1.0; 3] } else { [left, right, k.throttle] });
+        if !k.cfg.wooting || now.saturating_sub(k.wooting_native_ms) >= 250 {
+            k.wooting_native_ms = now;
+            let mut native: Vec<(usize, Vec<u16>)> = Vec::new();
+            for (name, code) in k.cfg.wooting_native() {
+                // SAFETY: the same supported-build action lookup used for pressure actions.
+                let Some(st) = k.action_id(name).and_then(|id| unsafe { hooks::action_state(base, id) }) else { continue };
+                match native.iter_mut().find(|(state, _)| *state == st) {
+                    Some((_, keys)) => keys.push(code),
+                    None => native.push((st, alloc::vec![code])),
+                }
+            }
+            crate::analog::set_analog_states(&native.iter().map(|(state, _)| *state).collect::<Vec<_>>());
+            k.wooting_native = native;
+        }
+        let analog_levels: Vec<f32> = k.wooting_native.iter().map(|(_, keys)| {
+            if pad_mode { return 1.0; }
+            keys.iter().map(|&key| host::wooting::travel(key).unwrap_or(1.0)).fold(0.0, f32::max)
+        }).collect();
+        crate::analog::set_analog_levels(&analog_levels);
         if left.min(right).min(k.throttle) < 1.0 && !k.cfg.pressure_actions.is_empty() && now.saturating_sub(k.pressure_states_ms) >= 250 {
             k.pressure_states_ms = now;
             let mut states: Vec<(usize, usize)> = Vec::new();
@@ -3808,6 +3841,7 @@ mod game {
                 status_at: 0,
                 cfg_check_at: 0,
                 keys: Vec::new(),
+                wooting_keys: Vec::new(),
                 map_pan_keys: [None; 4],
                 shop_prev_key: 0x51,
                 atm_amount_keys: [0x41, 0x44],
@@ -3878,6 +3912,9 @@ mod game {
                 cable_ms: 0,
                 cable_watch_ms: 0,
                 pressure_states_ms: 0,
+                wooting_native: Vec::new(),
+                wooting_native_ms: 0,
+                wooting_reported: false,
                 meter_ui: crate::ui::Meter::default(),
                 reads_seen: Vec::new(),
                 reads_check_at: 0,

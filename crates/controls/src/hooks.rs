@@ -306,13 +306,16 @@ unsafe fn row(count: u32, rows: *const Row, index: u32, state: *const u8, counte
         }
     }
     let pressure = pressure_for(state as usize);
+    let analog = crate::analog::analog_for(state as usize);
     let Some(slot) = find_slot(state as usize) else {
         // A pressure action the mod doesn't drive (a native key): its values scaled, the rest
         // (history included) as the game has it.
-        let Some((m, p)) = pressure else { return original };
+        if pressure.is_none() && analog.is_none() { return original; }
         let mut copy = original.read_unaligned();
-        copy[1] = (f32::from_bits(copy[1]) * m).to_bits();
-        copy[3] = (f32::from_bits(copy[3]) * p).to_bits();
+        let (m, p) = pressure.unwrap_or((1.0, 1.0));
+        let (am, ap) = analog.unwrap_or((1.0, 1.0));
+        copy[1] = (f32::from_bits(copy[1]) * m * am).to_bits();
+        copy[3] = (f32::from_bits(copy[3]) * p * ap).to_bits();
         let cell = &CELLS[CELL_AT.fetch_add(1, Ordering::Relaxed) % CELLS.len()];
         let out = cell.0.get();
         (*out).row = copy;
@@ -328,6 +331,10 @@ unsafe fn row(count: u32, rows: *const Row, index: u32, state: *const u8, counte
     // The game's own values of a pressure action at the meter's level (the mod's `*level` values
     // have it already).
     if let Some((m, p)) = pressure {
+        copy[1] = (f32::from_bits(copy[1]) * m).to_bits();
+        copy[3] = (f32::from_bits(copy[3]) * p).to_bits();
+    }
+    if let Some((m, p)) = analog {
         copy[1] = (f32::from_bits(copy[1]) * m).to_bits();
         copy[3] = (f32::from_bits(copy[3]) * p).to_bits();
     }
@@ -376,7 +383,8 @@ unsafe extern "system" fn digital_press(action: *const u8) -> bool {
             learn::hit(action as usize + 0xD0);
             // A pressure action with the meter at (about) zero: let go, so raising the meter again
             // is a new press (the gym's next rep without clicking again).
-            if pressure_for(action as usize + 0xD0).is_some_and(|(m, _)| m == 0.0) {
+            if pressure_for(action as usize + 0xD0).is_some_and(|(m, _)| m == 0.0)
+                || crate::analog::analog_for(action as usize + 0xD0).is_some_and(|(m, _)| m == 0.0) {
                 return false;
             }
         }
