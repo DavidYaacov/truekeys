@@ -15,6 +15,11 @@
 
 Native keyboard & mouse controls for one console build of a game that PC hosts can run.
 
+> **Wooting development branch:** `feature/wooting-analog-support` identifies this
+> fork as `0.6.2-wooting.1`, based on upstream 0.6.2. Analog key travel support is
+> in development; this version label does not mean that analog controls are ready
+> for in-game use.
+
 ## Install
 
 1. Download from [Releases](https://github.com/FiveNine/truekeys/releases):
