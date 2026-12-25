@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WIN_EXE = ROOT / "installer/target/x86_64-pc-windows-msvc/release/truekeys.exe"
 LINUX_EXE = ROOT / "installer/target/x86_64-unknown-linux-gnu/release/truekeys"
 DLL = ROOT / "target/standin/x86_64-pc-windows-msvc/release/truekeys_runtime.dll"
+WOOTING_DLL = ROOT / "vendor/wooting/v0.9.1/wooting_analog_sdk_dist.dll"
+WOOTING_LICENSE = ROOT / "vendor/wooting/v0.9.1/LICENSE"
 
 
 def sha256(path: Path) -> str:
@@ -27,8 +29,13 @@ def sha256(path: Path) -> str:
 
 
 def main() -> int:
+    windows_only = sys.argv[1:] == ["--windows-only"]
+    if sys.argv[1:] and not windows_only:
+        print("usage: package_release.py [--windows-only]", file=sys.stderr)
+        return 2
     version = re.search(r'^version = "([^"]+)"', (ROOT / "installer/Cargo.toml").read_text(), re.M).group(1)
-    missing = [p for p in (WIN_EXE, LINUX_EXE, DLL) if not p.is_file()]
+    needed = (WIN_EXE, DLL, WOOTING_DLL, WOOTING_LICENSE) + (() if windows_only else (LINUX_EXE,))
+    missing = [p for p in needed if not p.is_file()]
     if missing:
         print("missing (build them first, README.md Build):", *missing, sep="\n  ", file=sys.stderr)
         return 1
@@ -44,17 +51,22 @@ def main() -> int:
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.write(WIN_EXE, f"{folder}/truekeys.exe")
         z.write(DLL, f"{folder}/truekeys.dll")
+        z.write(WOOTING_DLL, f"{folder}/wooting_analog_sdk_dist.dll")
+        z.write(WOOTING_LICENSE, f"{folder}/WOOTING-LICENSE.txt")
         z.write(ROOT / "LICENSE", f"{folder}/LICENSE.txt")
         z.write(ROOT / "THIRD-PARTY.md", f"{folder}/THIRD-PARTY.txt")
-    shutil.copy2(LINUX_EXE, out / "truekeys")
     shutil.copy2(ROOT / "LICENSE", out / "LICENSE.txt")
     shutil.copy2(ROOT / "THIRD-PARTY.md", out / "THIRD-PARTY.txt")
+    if not windows_only:
+        shutil.copy2(LINUX_EXE, out / "truekeys")
     print(f"out/release ({version}):\n")
     print("```")
     print(f"{sha256(zip_path)}  {zip_path.name}")
     print(f"{sha256(WIN_EXE)}  {folder}/truekeys.exe  (in the zip)")
     print(f"{sha256(DLL)}  {folder}/truekeys.dll  (in the zip)")
-    print(f"{sha256(out / 'truekeys')}  truekeys  (Linux)")
+    print(f"{sha256(WOOTING_DLL)}  {folder}/wooting_analog_sdk_dist.dll  (in the zip)")
+    if not windows_only:
+        print(f"{sha256(out / 'truekeys')}  truekeys  (Linux)")
     print("```")
     return 0
 

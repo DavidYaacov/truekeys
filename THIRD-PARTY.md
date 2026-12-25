@@ -1,5 +1,12 @@
 # Third-party content
 
+## Wooting Analog SDK 0.9.1: MPL-2.0
+
+The Windows package includes Wooting's `wooting_analog_sdk_dist.dll` from the
+[official v0.9.1 release](https://github.com/WootingKb/wooting-analog-sdk/releases/tag/v0.9.1).
+Its source is available in the [SDK repository](https://github.com/WootingKb/wooting-analog-sdk).
+The Mozilla Public License 2.0 text is shipped as `WOOTING-LICENSE.txt`.
+
 ## Kenney "Input Prompts" 1.5a: CC0 1.0
 
 By Kenney (www.kenney.nl), public domain (Creative Commons Zero). License text:

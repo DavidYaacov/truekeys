@@ -110,3 +110,13 @@ pub fn travel(vk: u16) -> Option<f32> {
         .then_some(value)
         .filter(|v| (0.0..=1.0).contains(v))
 }
+
+/// A regular keyboard may be held alongside a Wooting. If the SDK sees no travel for a
+/// digitally held key, retain its full digital action instead of swallowing that key.
+pub fn level(vk: u16, digital_down: bool) -> f32 {
+    match travel(vk) {
+        Some(0.0) if digital_down => 1.0,
+        Some(value) => value,
+        None => 1.0,
+    }
+}

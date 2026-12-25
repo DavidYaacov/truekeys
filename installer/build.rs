@@ -18,6 +18,7 @@ fn main() {
         p.canonicalize().unwrap()
     };
     let standin = need("target/standin/x86_64-pc-windows-msvc/release/truekeys_runtime.dll");
+    let wooting = need("vendor/wooting/v0.9.1/wooting_analog_sdk_dist.dll");
     let pengvin = (std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os != "windows")).then(|| need("target/pengvin/x86_64-pc-windows-msvc/release/truekeys_runtime.dll"));
     let library = need("out/input_icons_truekeys.gfx");
     let ini = need("config/truekeys.ini");
@@ -37,6 +38,7 @@ fn main() {
         sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
     };
     let standin_sha256 = sha256(&standin_bytes);
+    let wooting_bytes = std::fs::read(&wooting).unwrap();
     let deflate = |name: &str, bytes: &[u8]| {
         let deflated = out_dir.join(name);
         std::fs::write(&deflated, miniz_oxide::deflate::compress_to_vec(bytes, 10)).unwrap();
@@ -54,6 +56,8 @@ fn main() {
     }
     code.push_str(&format!("pub const STANDIN_LEN: usize = {};\n", standin_bytes.len()));
     code.push_str(&format!("pub const STANDIN_SHA256: &str = {standin_sha256:?};\n"));
+    code.push_str(&format!("pub const WOOTING_LEN: usize = {};\n", wooting_bytes.len()));
+    code.push_str(&format!("pub const WOOTING_SHA256: &str = {:?};\n", sha256(&wooting_bytes)));
     code.push_str(&format!("pub static LIBRARY: &[u8] = include_bytes!({});\n", lit(&library)));
     code.push_str(&format!("pub static INI: &str = include_str!({});\n", lit(&ini)));
     code.push_str("pub static PREVIOUS_INIS: &[(&str, &str)] = &[\n");

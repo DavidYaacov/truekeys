@@ -998,9 +998,9 @@ impl Config {
     }
 
     /// One action contribution from one physical key. Missing SDK readings stay digital.
-    pub fn wooting_level(&self, action: &str, key: u16) -> f32 {
+    pub fn wooting_level(&self, action: &str, key: u16, digital_down: bool) -> f32 {
         if self.wooting && self.wooting_actions.iter().any(|a| a == action) {
-            truekeys_host::wooting::travel(key).unwrap_or(1.0)
+            truekeys_host::wooting::level(key, digital_down)
         } else {
             1.0
         }
@@ -1172,7 +1172,7 @@ mod tests {
         assert!(c.wooting_key(key_code("Q").unwrap()));
         assert!(!c.wooting_key(key_code("W").unwrap()));
         assert_eq!(c.wooting_native(), [("VEH_BRAKE", key_code("S").unwrap())]);
-        assert_eq!(c.wooting_level("JUMP", key_code("Z").unwrap()), 1.0);
+        assert_eq!(c.wooting_level("JUMP", key_code("Z").unwrap(), true), 1.0);
         let (off, _) = Config::parse("[options]\nwooting = off\nwooting_actions = MOVE_UD\n");
         assert!(off.wooting_native().is_empty());
     }
@@ -1181,7 +1181,7 @@ mod tests {
     fn default_wooting_allowlist_names_real_bound_actions() {
         let (c, notes) = Config::parse(include_str!("../../../config/truekeys.ini"));
         assert!(notes.is_empty(), "{notes:?}");
-        assert!(!c.wooting);
+        assert!(c.wooting);
         for name in &c.wooting_actions {
             assert!(ACTION_TABLE.lines().any(|line| line.split('\t').nth(2) == Some(&format!("INPUT_{name}")[..])), "unknown {name}");
             let injected = c.sections.iter().any(|s| s.binds.iter().any(|(_, targets)| targets.iter().any(|t| matches!(&t.what, What::Action(n, ..) if n == name))));

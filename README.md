@@ -18,8 +18,8 @@ Native keyboard & mouse controls for one console build of a game that PC hosts c
 > **Wooting development branch:** `feature/wooting-analog-support` identifies this
 > fork as `0.6.2-wooting.1`, based on upstream 0.6.2. Analog key travel support is
 > in development; this version label does not mean that analog controls are ready
-> for in-game use. The optional `wooting = on` setting reads Wooting key travel through
-> `wooting_analog_sdk_dist.dll` beside the game; without that DLL or a device,
+> for in-game use. The Windows installer places `wooting_analog_sdk_dist.dll` beside
+> the game and enables `wooting = on` by default. Without an analog device,
 > ordinary digital keys remain in use. Physical in-game validation is pending.
 > In the Windows installer, Settings → Wooting key travel test reads the configured
 > movement keys and one selectable key. Place the SDK distributable beside the
@@ -27,10 +27,14 @@ Native keyboard & mouse controls for one console build of a game that PC hosts c
 
 ## Install
 
-1. Download from [Releases](https://github.com/FiveNine/truekeys/releases):
+1. Download this fork's `0.6.2-wooting.1` Windows package from
+   [DavidYaacov/truekeys Releases](https://github.com/DavidYaacov/truekeys/releases) when published,
+   or use a locally built `out/release/truekeys-0.6.2-wooting.1-windows.zip`:
    - **Windows:** `truekeys-<version>-windows.zip`. **Extract all of it** to a folder (right-click →
      *Extract All…*): `truekeys.exe` needs `truekeys.dll` next to it, and running it from inside the
-     zip doesn't bring that along.
+     zip doesn't bring that along. This fork's Windows package also includes
+     `wooting_analog_sdk_dist.dll`; keep it beside the installer for the Wooting key travel test
+     and automatic installation into the game folder.
    - **Linux:** `truekeys` (one file; make it executable first: right-click → Properties →
      *Allow executing*, or `chmod +x truekeys`).
 2. Run `truekeys`. On the **Install** tab press **Browse…** and pick the game folder (the one with the
@@ -53,6 +57,8 @@ What it does in the game folder:
   the original, so the game's upscaler works as before.
 - `input_icons_truekeys.gfx`: the keycap icons for button prompts.
 - `truekeys.ini`: your bindings (new, or upgraded as above).
+- `wooting_analog_sdk_dist.dll`: the Wooting SDK distributable installed by this fork's Windows
+  package when one is not already present. Uninstall removes this copy only if it is unchanged.
 
 Without a window: `truekeys --install <game folder>` (also `--uninstall`, `--status`).
 

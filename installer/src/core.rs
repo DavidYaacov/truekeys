@@ -35,6 +35,8 @@ pub const RUNTIME_ORIGINAL: &str = "vcruntime140_1_original.dll";
 pub const RUNTIME_SHA256: &str = "0dbd6859f825ab8acab1fa25b6bd1a091d35ca2dbe3185c1187192f2d2ac8154";
 pub const LIBRARY: &str = "input_icons_truekeys.gfx";
 pub const INI: &str = "truekeys.ini";
+#[cfg(windows)]
+const WOOTING_MARKER: &str = "truekeys-wooting-sdk.txt";
 /// Something only the truekeys runtime has (its DLL entry's export name).
 const MARK: &[u8] = b"truekeys_dll_main";
 
@@ -252,6 +254,16 @@ pub fn install(dir: &Path, on_pengvin: Option<bool>, on_vodka: Option<bool>, con
     };
     // Before anything in the folder changes: the DLL to put in (on Windows, the file beside the installer).
     let standin = payload::standin()?;
+    #[cfg(windows)]
+    let wooting = payload::wooting()?;
+    #[cfg(windows)]
+    let wooting_path = dir.join(payload::WOOTING_FILE);
+    #[cfg(windows)]
+    let install_wooting = !wooting_path.exists();
+    #[cfg(windows)]
+    if !install_wooting && hash::file(&wooting_path).map_err(|e| err("reading the existing Wooting SDK", e))? != payload::WOOTING_SHA256 {
+        log.push("an existing Wooting SDK distributable is here; truekeys will leave that file unchanged".into());
+    }
     log.push(format!("game: {} (supported build)", file_name(game)));
     let loader = dir.join(LOADER);
     let original = dir.join(LOADER_ORIGINAL);
@@ -284,6 +296,12 @@ pub fn install(dir: &Path, on_pengvin: Option<bool>, on_vodka: Option<bool>, con
     ));
     write_file(&dir.join(LIBRARY), payload::LIBRARY).map_err(|e| err("writing the icon library", e))?;
     log.push(format!("wrote the key icons ({LIBRARY})"));
+    #[cfg(windows)]
+    if install_wooting {
+        write_file(&wooting_path, &wooting).map_err(|e| err("writing the Wooting SDK", e))?;
+        write_file(&dir.join(WOOTING_MARKER), payload::WOOTING_SHA256.as_bytes()).map_err(|e| err("recording the Wooting SDK install", e))?;
+        log.push(format!("installed Wooting SDK {} beside the game", payload::WOOTING_FILE));
+    }
     let ini_path = dir.join(INI);
     if !ini_path.is_file() {
         write_file(&ini_path, payload::INI.as_bytes()).map_err(|e| err("writing truekeys.ini", e))?;
@@ -377,6 +395,13 @@ pub fn uninstall(dir: &Path, config: Option<&Path>, log: &mut Vec<String>) -> Re
     if let Err(e) = vodka::switch_back_in(dir, log) {
         fail(e, log);
     }
+    #[cfg(windows)]
+    if dir.join(WOOTING_MARKER).is_file() && hash::file(&dir.join(payload::WOOTING_FILE)).is_ok_and(|sha| sha == payload::WOOTING_SHA256) {
+        match fs::remove_file(dir.join(payload::WOOTING_FILE)) {
+            Ok(()) => log.push("removed the Wooting SDK installed by truekeys".into()),
+            Err(e) => fail(err("removing the Wooting SDK", e), log),
+        }
+    }
     for p in st.patched_copies.iter().chain(&st.files) {
         match fs::remove_file(p) {
             Ok(()) if st.patched_copies.contains(p) => log.push(format!("removed {} (an older truekeys install)", file_name(p))),
@@ -397,6 +422,25 @@ pub fn file_name(p: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn uninstall_removes_only_the_sdk_we_installed() {
+        let dll = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../vendor/wooting/v0.9.1/wooting_analog_sdk_dist.dll"));
+        let owned = folder("wooting-owned");
+        fs::write(owned.join(payload::WOOTING_FILE), dll).unwrap();
+        fs::write(owned.join(WOOTING_MARKER), payload::WOOTING_SHA256).unwrap();
+        uninstall(&owned, None, &mut Vec::new()).unwrap();
+        assert!(!owned.join(payload::WOOTING_FILE).exists());
+        fs::remove_dir_all(&owned).unwrap();
+
+        let changed = folder("wooting-changed");
+        fs::write(changed.join(payload::WOOTING_FILE), b"someone else's SDK").unwrap();
+        fs::write(changed.join(WOOTING_MARKER), payload::WOOTING_SHA256).unwrap();
+        uninstall(&changed, None, &mut Vec::new()).unwrap();
+        assert_eq!(fs::read(changed.join(payload::WOOTING_FILE)).unwrap(), b"someone else's SDK");
+        fs::remove_dir_all(&changed).unwrap();
+    }
 
     /// A folder with a fake "game": tests can't use the real exe, so they check the parts that
     /// don't need it (the game check itself is a hash comparison).

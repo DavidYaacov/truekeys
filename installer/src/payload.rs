@@ -10,6 +10,18 @@ include!(concat!(env!("OUT_DIR"), "/payload.rs"));
 /// The DLL's name beside the Windows installer.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const STANDIN_FILE: &str = "truekeys.dll";
+pub const WOOTING_FILE: &str = "wooting_analog_sdk_dist.dll";
+
+#[cfg(windows)]
+pub fn wooting() -> Result<Vec<u8>, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("can't find the installer's own folder: {e}"))?;
+    let path = exe.with_file_name(WOOTING_FILE);
+    let bytes = std::fs::read(&path).map_err(|_| format!("{WOOTING_FILE} isn't next to the installer. Extract the whole release zip first"))?;
+    if bytes.len() != WOOTING_LEN || crate::hash::bytes(&bytes).map_err(|e| e.to_string())? != WOOTING_SHA256 {
+        return Err(format!("{WOOTING_FILE} isn't the SDK shipped with this release"));
+    }
+    Ok(bytes)
+}
 
 /// The stand-in DLL, read (or inflated) on first use.
 pub fn standin() -> Result<&'static [u8], String> {

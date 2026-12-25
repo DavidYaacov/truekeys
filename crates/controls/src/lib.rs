@@ -2594,7 +2594,7 @@ mod game {
                 };
                 match (&t.what, t.tap) {
                     (What::Action(name, Some(id), v), false) => {
-                        *values.entry(*id).or_insert(0.0) += level(*v) * k.cfg.wooting_level(name, code);
+                        *values.entry(*id).or_insert(0.0) += level(*v) * k.cfg.wooting_level(name, code, table.0[usize::from(code)] & KEY_DOWN != 0);
                     }
                     (What::Action(_, Some(id), v), true) if pressed => k.taps.push((*id, level(*v), on, off)),
                     (What::Level(d), _) if pressed => level_step += *d,
@@ -2816,7 +2816,7 @@ mod game {
         }
         let analog_levels: Vec<f32> = k.wooting_native.iter().map(|(_, keys)| {
             if pad_mode { return 1.0; }
-            keys.iter().map(|&key| host::wooting::travel(key).unwrap_or(1.0)).fold(0.0, f32::max)
+            keys.iter().map(|&key| host::wooting::level(key, table.0[usize::from(key)] & KEY_DOWN != 0)).fold(0.0, f32::max)
         }).collect();
         crate::analog::set_analog_levels(&analog_levels);
         if left.min(right).min(k.throttle) < 1.0 && !k.cfg.pressure_actions.is_empty() && now.saturating_sub(k.pressure_states_ms) >= 250 {
