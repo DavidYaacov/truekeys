@@ -18,13 +18,16 @@ def git(*args):
 
 
 def main():
-    current = open(os.path.join(ROOT, 'config', 'truekeys.ini'), 'rb').read()
+    # Git stores LF while Windows checkouts may use CRLF. Compare normalized text so a
+    # Windows run does not append duplicates of every committed default (or the current one).
+    normalize = lambda text: text.replace(b'\r\n', b'\n')
+    current = normalize(open(os.path.join(ROOT, 'config', 'truekeys.ini'), 'rb').read())
     # -m: a merge can hold a default that neither side had.
     log = git('log', '-m', '--format=%h', '--follow', '--', 'config/truekeys.ini').decode().split()
     commits = list(dict.fromkeys(reversed(log)))
     os.makedirs(OUT, exist_ok=True)
     names = sorted(f for f in os.listdir(OUT) if f.endswith('.ini'))
-    seen = {open(os.path.join(OUT, f), 'rb').read() for f in names}
+    seen = {normalize(open(os.path.join(OUT, f), 'rb').read()) for f in names}
     n = int(names[-1].split('-')[0]) if names else 0
     written = 0
     for sha in commits:
