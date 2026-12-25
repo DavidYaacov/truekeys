@@ -9,6 +9,10 @@ use crate::app::{backups, hotkeys, profiles::COLORS};
 
 #[derive(Default)]
 pub struct SettingsTab {
+    wooting_test: Option<crate::app::wooting::Tester>,
+    wooting_status: String,
+    wooting_values: [Option<f32>; 5],
+    wooting_custom_key: String,
     /// The profile being renamed, and the name so far.
     renaming: Option<(String, String)>,
     /// The profile waiting for a confirmed delete.
@@ -40,6 +44,8 @@ impl SettingsTab {
                 self.game(&mut cols[0], shared);
                 self.backups(&mut cols[1], shared);
             });
+            ui.add_space(12.0);
+            self.wooting(ui, shared);
             ui.add_space(12.0);
             #[cfg(not(windows))]
             {
@@ -241,6 +247,64 @@ impl SettingsTab {
             }
             self.desktop = None;
         }
+    }
+
+    fn wooting(&mut self, ui: &mut egui::Ui, shared: &Shared) {
+        use crate::app::wooting::{Reading, DIRECTIONS};
+        if let Some(test) = &self.wooting_test {
+            while let Ok(reading) = test.receiver.try_recv() {
+                match reading {
+                    Reading::Status(status) => self.wooting_status = status,
+                    Reading::Values(values) => self.wooting_values = values,
+                }
+            }
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+        }
+        theme::card().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                theme::title(ui, "Wooting key travel test", Some("Reads the Wooting Analog SDK directly. It does not send input to the game."));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if self.wooting_test.is_some() {
+                        if ui.button("Stop test").clicked() {
+                            self.wooting_test = None;
+                            self.wooting_status = "Stopped.".into();
+                        }
+                    } else if ui.add(theme::primary("Start test")).clicked() {
+                        self.wooting_test = Some(crate::app::wooting::start(&shared.settings.game_folder, &self.wooting_custom_key));
+                        self.wooting_values = [None; 5];
+                        self.wooting_status = "Connecting to Wooting SDK…".into();
+                    }
+                });
+            });
+            ui.label(theme::muted("Uses the current [foot] movement bindings and a key you select. Press lightly, then fully, and release. A changing bar confirms SDK readings; gameplay still needs an in-game check."));
+            ui.horizontal(|ui| {
+                ui.label("Additional key:");
+                egui::ComboBox::from_id_salt("wooting_custom_key")
+                    .selected_text(if self.wooting_custom_key.is_empty() { "Choose a key" } else { &self.wooting_custom_key })
+                    .show_ui(ui, |ui| {
+                        for key in crate::app::wooting::selectable_keys() {
+                            ui.selectable_value(&mut self.wooting_custom_key, key.clone(), key);
+                        }
+                    });
+                if self.wooting_test.is_some() { ui.label(theme::muted("Restart the test after changing this key.")); }
+            });
+            if !self.wooting_status.is_empty() {
+                ui.label(theme::muted(&self.wooting_status));
+            }
+            if let Some(test) = &self.wooting_test {
+                for (i, direction) in DIRECTIONS.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let label = test.keys[i].as_ref().map_or_else(|| format!("{direction}: unbound"), |key| format!("{direction}: {}", key.name));
+                        ui.add_sized([140.0, 20.0], egui::Label::new(label));
+                        match self.wooting_values[i] {
+                            Some(value) => { ui.add(egui::ProgressBar::new(value).desired_width(250.0).show_percentage()); }
+                            None => { ui.label(theme::muted("No analog reading")); }
+                        }
+                    });
+                }
+            }
+        });
     }
 
     fn game(&mut self, ui: &mut egui::Ui, shared: &mut Shared) {

@@ -21,6 +21,9 @@ Native keyboard & mouse controls for one console build of a game that PC hosts c
 > for in-game use. The optional `wooting = on` setting reads Wooting key travel through
 > `wooting_analog_sdk_dist.dll` beside the game; without that DLL or a device,
 > ordinary digital keys remain in use. Physical in-game validation is pending.
+> In the Windows installer, Settings → Wooting key travel test reads the configured
+> movement keys and one selectable key. Place the SDK distributable beside the
+> game or installer, then press Start test to watch the live percentages.
 
 ## Install
 
