@@ -1177,6 +1177,19 @@ mod tests {
         assert!(off.wooting_native().is_empty());
     }
 
+    #[test]
+    fn default_wooting_allowlist_names_real_bound_actions() {
+        let (c, notes) = Config::parse(include_str!("../../../config/truekeys.ini"));
+        assert!(notes.is_empty(), "{notes:?}");
+        assert!(!c.wooting);
+        for name in &c.wooting_actions {
+            assert!(ACTION_TABLE.lines().any(|line| line.split('\t').nth(2) == Some(&format!("INPUT_{name}")[..])), "unknown {name}");
+            let injected = c.sections.iter().any(|s| s.binds.iter().any(|(_, targets)| targets.iter().any(|t| matches!(&t.what, What::Action(n, ..) if n == name))));
+            let native = c.keybind.iter().any(|(n, _)| n == name);
+            assert!(injected || native, "unbound {name}");
+        }
+    }
+
     const SAMPLE: &str = r#"
 [options]
 aim_key = Mouse2
